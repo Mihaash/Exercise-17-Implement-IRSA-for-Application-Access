@@ -1,0 +1,55 @@
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: payment-sa
+  namespace: default
+  annotations:
+    eks.amazonaws.com/role-arn: arn:aws:iam::<ACCOUNT_ID>:role/eksctl-irsa-cluster-addon-iamserviceaccount-default-payment-sa
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: payment-app
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: payment-app
+  template:
+    metadata:
+      labels:
+        app: payment-app
+    spec:
+      serviceAccountName: payment-sa
+      containers:
+      - name: app
+        image: amazon/aws-cli:latest
+        command:
+        - /bin/sh
+        - -c
+        args:
+        - |
+          while true
+          do
+            echo "========== PUT ITEM =========="
+            aws dynamodb put-item \
+              --table-name PaymentTable \
+              --item '{"id":{"S":"1001"},"status":{"S":"SUCCESS"}}' \
+              --region us-east-1
+            echo ""
+            echo "========== GET ITEM =========="
+            aws dynamodb get-item \
+              --table-name PaymentTable \
+              --key '{"id":{"S":"1001"}}' \
+              --region us-east-1
+            echo ""
+            echo "========== UPDATE ITEM =========="
+            aws dynamodb update-item \
+              --table-name PaymentTable \
+              --key '{"id":{"S":"1001"}}' \
+              --update-expression "SET #s=:v" \
+              --expression-attribute-names '{"#s":"status"}' \
+              --expression-attribute-values '{":v":{"S":"PAID"}}' \
+              --region us-east-1
+            sleep 20
+          done
